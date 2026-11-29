@@ -3,9 +3,11 @@
 --
 -- Quartz Instruction Prefetch Buffer
 -- VHDL-2008
--- 2-entry FIFO between fetch PC logic and instruction bus
+-- One-entry buffer plus one speculative (PC+4) bus request, between the
+-- fetch PC logic and the instruction bus
 -- Amortizes PMP check cost and hides memory latency (flash XIP / AXI4-Lite)
--- On branch/flush: invalidate all entries, refetch from new PC
+-- On branch/flush: invalidate the entry and any in-flight response, refetch
+-- from new PC
 -- On buffer miss: pass-through to ibus (transparent)
 --
 -- ibus_stall from AXI4-Lite master bridge indicates bus response not yet ready.

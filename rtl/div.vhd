@@ -4,7 +4,9 @@
 -- Quartz RV32M Division Unit — Restoring divider + CLZ early termination
 -- VHDL-2008
 -- Produces 1 quotient bit per cycle. CLZ skip reduces iteration count.
--- 18 worst / ~10-12 avg / 2 best (edge case) cycles. Drop-in replacement.
+-- A normal divide runs 32 - clz(|dividend|) iterations after one setup cycle,
+-- then a DONE cycle: 34 cycles worst case (dividend MSB set), 2 for div-by-zero,
+-- signed overflow or zero dividend.
 
 library ieee;
 use ieee.std_logic_1164.all;

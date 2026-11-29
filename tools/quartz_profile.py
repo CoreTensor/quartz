@@ -8,7 +8,7 @@ Reads rtl/profiles.toml and outputs profile data for Makefile
 and GHDL synthesis consumption.
 
 Usage:
-    python3 tools/quartz_profile.py q500 --march       # rv32imfc_zicsr
+    python3 tools/quartz_profile.py q500 --march       # rv32imafc_zicsr
     python3 tools/quartz_profile.py q500 --ghdl-flags   # -gG_RVC=true -gG_FPU=true ...
     python3 tools/quartz_profile.py q500 --name          # Quartz Q500
     python3 tools/quartz_profile.py --list               # q100 q300 q500
@@ -108,7 +108,7 @@ def get_extensions(prof):
     """Derive supported ISA extensions from profile march + generics."""
     exts = set()
     march = prof.get("march", "")
-    # Parse ISA letters from march string (e.g. "rv32imfc_zicsr" → "imfc")
+    # Parse ISA letters from march string (e.g. "rv32imafc_zicsr" → "imafc")
     isa = march.split("_")[0].lstrip("rv").lstrip("0123456789")
     for ch in isa:
         exts.add(ch.upper())
