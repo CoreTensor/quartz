@@ -18,15 +18,15 @@ features by generics:
 | Q300 | `rv32imc_zicsr` | + compressed instructions |
 | Q500 | `rv32imafc_zicsr` | + atomics, single-precision FPU (default FPGA build) |
 
-Feature inventory and Cortex-M gap analysis:
-[docs/quartz-research.md](docs/quartz-research.md).
+Architecture: [DESIGN.md](DESIGN.md). Planned work:
+[ROADMAP.md](ROADMAP.md).
 
 ## Blocks (`rtl/`)
 
 | File | Entity / package | Purpose |
 |---|---|---|
 | `cpu_top.vhd` | `quartz_cpu_top` | CPU top: 5-stage pipeline (fetch, decode, execute, memory, writeback), buses, interrupt and debug hookup |
-| `fetch.vhd`, `prefetch.vhd` | fetch | PC register and instruction-bus interface; optional 2-entry prefetch FIFO |
+| `fetch.vhd`, `prefetch.vhd` | fetch | PC register and instruction-bus interface; optional one-entry prefetch buffer |
 | `rvc_expand.vhd` | `rvc_expand` | RV32C 16-bit to 32-bit instruction expander |
 | `decode.vhd`, `immgen.vhd` | decode | Instruction decoder; immediate generator |
 | `execute.vhd`, `alu.vhd` | execute | ALU, forwarding, branch evaluation, CSR access |
@@ -93,7 +93,7 @@ full ISA megatest; `make cloud-quartz-megatest` uses SuperSynth.
   difftests against QEMU (base suite plus Q100 and Q300 profile runs;
   362 items, all pass).
 - FPGA: ECP5-5G EVN at 24 MHz, including the 144-test ISA megatest
-  (per `docs/quartz-research.md`).
+  (`make quartz-megatest`).
 - Not silicon-validated.
 - Known bugs: [BUGS.md](BUGS.md).
 

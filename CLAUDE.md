@@ -9,7 +9,7 @@ SPDX-License-Identifier: CERN-OHL-S-2.0
 
 quartz: RV32IMAFC M-mode microcontroller CPU (5-stage pipeline, CLIC, PMP,
 JTAG debug, RVC, FPU, atomics) with Q100/Q300/Q500 product profiles. See
-README.md and docs/quartz-research.md.
+README.md, DESIGN.md (architecture) and ROADMAP.md (future work).
 
 **Language constraint:** VHDL-2008 only (Verilog only for ECP5 PLL wrappers).
 
@@ -23,6 +23,7 @@ tools/          asm2hex, difftest harness, profile tool, test/megatest generator
 fpga/ecp5/      ECP5 tops, firmware, ecp5.mk
 quartz.mk       project rules; sources.mk manifest; Makefile thin entry point
 rtl-build/ common/   pinned submodules
+*.md            README, DESIGN (architecture), ROADMAP (future work), CONTRIBUTING
 ```
 
 ## Build
