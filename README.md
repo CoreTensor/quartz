@@ -90,14 +90,12 @@ full ISA megatest; `make cloud-quartz-megatest` uses SuperSynth.
 ## Validation status
 
 - Simulation: `make check` passes 27 unit testbenches and the ISA
-  difftests against QEMU (base suite plus Q100 and Q300 profile runs).
-  The difftest list is computed when make starts, before the generated
-  tests exist, so a fresh clone's first run checks 246 items; later runs
-  include the generated tests and check 362 (all pass). Same behavior as
-  in g6.
+  difftests against QEMU (base suite plus Q100 and Q300 profile runs;
+  362 items, all pass).
 - FPGA: ECP5-5G EVN at 24 MHz, including the 144-test ISA megatest
   (per `docs/quartz-research.md`).
 - Not silicon-validated.
+- Known bugs: [BUGS.md](BUGS.md).
 
 ## License
 
