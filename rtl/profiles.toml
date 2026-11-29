@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: 2026 CoreTensor Inc.
+# SPDX-License-Identifier: CERN-OHL-S-2.0
+#
+# Quartz CPU Product Profiles
+#
+# Central source of truth for the Quartz product line.
+# Each profile defines a valid combination of VHDL generics
+# that maps to a competitive ARM Cortex-M class.
+#
+# Consumed by: tools/quartz_profile.py → Makefile, GHDL synthesis, assembler
+
+[q100]
+name = "Quartz Q100"
+description = "Minimal RV32IM core — Cortex-M0 class"
+march = "rv32im_zicsr"
+[q100.generics]
+G_RVC = false
+G_FPU = false
+G_CLIC = false
+G_PMP_ENTRIES = 0
+G_PREFETCH = false
+G_TRIGGERS = 0
+
+[q300]
+name = "Quartz Q300"
+description = "Mid-range RV32IMC + CLIC — Cortex-M4 class"
+march = "rv32imc_zicsr"
+[q300.generics]
+G_RVC = true
+G_FPU = false
+G_CLIC = true
+G_CLIC_INTERRUPTS = 16
+G_PMP_ENTRIES = 4
+G_PREFETCH = true
+G_TRIGGERS = 2
+
+[q500]
+name = "Quartz Q500"
+description = "Full RV32IMAFC + CLIC — Cortex-M7F class"
+march = "rv32imafc_zicsr"
+[q500.generics]
+G_RVC = true
+G_FPU = true
+G_ATOMICS = true
+G_CLIC = true
+G_CLIC_INTERRUPTS = 16
+G_PMP_ENTRIES = 4
+G_PREFETCH = true
+G_TRIGGERS = 2
