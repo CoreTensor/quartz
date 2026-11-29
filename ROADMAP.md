@@ -6,10 +6,9 @@ SPDX-License-Identifier: CERN-OHL-S-2.0
 # Quartz roadmap
 
 Future work only. What exists is described in [DESIGN.md](DESIGN.md);
-known bugs are tracked in BUGS.md. The goal is a Cortex-M-class product
-line (M0 through M7, M33 and M55 equivalents) from one parameterized
-source, each feature behind a generic so that disabled features cost no
-area.
+known bugs are tracked in BUGS.md. The plan extends the profile line
+from one parameterized source, each feature behind a generic so that
+disabled features cost no area.
 
 ## Recommended order
 
@@ -46,7 +45,7 @@ Area figures are estimates in ECP5 LUT4s.
 |---|---|---|---|---|
 | Q100 | M0/M0+ | none | GPIO, UART, timer, watchdog | ~4K |
 | Q100S | M23 | U-mode, Smepmp, stack limit | as Q100 | ~5K |
-| Q300 | M3/M4 | branch prediction, Zbb, low power, bus timeout 1024, 3 HPM counters | + SPI, I2C, 2 timers, 2-ch DMA | ~7K |
+| Q300 | M3/M4 | branch prediction, Zbb, low power, 3 HPM counters | + SPI, I2C, 2 timers, 2-ch DMA | ~7K |
 | Q500 | M4F | + 4 KB I-cache, 128-entry BHT, 6 HPM counters | + 2 SPI, 2 I2C, 4 timers, 4-ch DMA, CRC | ~12K |
 | Q700 | M7 | + 8 KB I/D caches, 256-entry BHT, 29 HPM counters | full peripheral set | ~18K |
 | Q900 | M33 | Q500 + U-mode, Smepmp, stack limit, IOPMP | + secure boot | ~15K |
@@ -114,11 +113,10 @@ end entity;
 
 ### Zbb bit manipulation
 
-Ratified, compiler-supported, cheap: CLZ, CTZ, CPOP, REV8, ORC.B,
+CLZ, CTZ, CPOP, REV8, ORC.B,
 MIN/MAX[U], ANDN/ORN/XNOR, ROL/ROR/RORI, SEXT.B/H, ZEXT.H. About 30 new
 decode entries and a wider ALU mux behind `G_ZBB`; add `_zbb` to the
-profile `-march` and difftest it against QEMU. Covers the bit-twiddling
-part of the Cortex-M DSP gap (CLZ, popcount). Packed SIMD (P extension)
+profile `-march` and difftest it against QEMU. Packed SIMD (P extension)
 using the ECP5 MULT18X18D 2x16 multiply-accumulate is a later option that
 needs custom compiler support.
 
@@ -127,8 +125,7 @@ needs custom compiler support.
 `mhpmcounter3-31`/`mhpmevent3-31` with a parameterized count
 (`G_HPM_COUNTERS`, 0-29); unimplemented counters read zero. Events: stall
 cycles by cause (load-use, bus, MUL/DIV/FPU), branch mispredicts, cache
-misses once caches exist. The equivalent of the Cortex-M DWT counters.
-Low effort; extend `mcountinhibit` to the new bits.
+misses once caches exist. Low effort; extend `mcountinhibit` to the new bits.
 
 ### Caches
 
@@ -143,8 +140,7 @@ today).
 
 ### U-mode
 
-M+U privilege for task isolation (the basis of the FreeRTOS MPU port and
-of the M33-class story). About 500 lines behind `G_U_MODE`: writable
+M+U privilege for task isolation (the basis of the FreeRTOS MPU port). About 500 lines behind `G_U_MODE`: writable
 `mstatus.MPP`, a current-privilege register, CSR privilege checks
 (illegal on M-only CSRs from U), ECALL from U (cause 8), MRET to MPP, PMP
 enforcement of unlocked entries and default-deny for U-mode accesses,
@@ -156,9 +152,7 @@ The `mseccfg` CSR with MML (machine-mode lockdown: PMP rules also
 constrain M-mode, and M cannot execute U regions), MMWP (deny unmatched
 M-mode accesses) and RLB (rule-locking bypass for boot). About 100 lines
 on top of `pmp.vhd` and the CSR block, behind `G_EPMP`. Needs U-mode to
-be meaningful. Together with U-mode and IOPMP this is the
-RISC-V counterpart of TrustZone-M (no SAU/IDAU, secure-gateway
-instructions or banked registers needed).
+be meaningful.
 
 ### Stack-limit checking
 
@@ -250,7 +244,7 @@ conventions.
 
 | Peripheral | Effort | Notes |
 |---|---|---|
-| GPIO | ~200 lines | Today only a 7-bit output register in the ECP5 top. Per-pin direction, input, open drain, rise/fall/level interrupts |
+| GPIO | ~200 lines | Today only an 8-bit output register (7 LEDs) in the ECP5 top. Per-pin direction, input, open drain, rise/fall/level interrupts |
 | UART | ~250 lines | TX/RX, 16-deep FIFOs, baud divider, parity/stop options, interrupts, overrun/framing flags |
 | Timer/PWM | ~400 lines | 32-bit counter, prescaler, up/down/center modes, 2-4 capture/compare channels, PWM, one-pulse. `mtime` is not a general-purpose timer |
 | Watchdog | ~100 lines | Window mode, write-once enable, independent or prescaled clock |

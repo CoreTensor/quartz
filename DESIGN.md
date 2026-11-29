@@ -85,7 +85,8 @@ a prefetch buffer, debug and triggers. This document describes the RTL in
 the product line. `tools/quartz_profile.py` turns a profile into the
 `-march` string for the assembler, GHDL `-g` flags for the difftest
 harness, the subset of `tests/testdata.toml` tests whose `requires` list
-the profile satisfies, and a generated synthesis wrapper
+the profile satisfies (plus the `tests/isa/c_*.S` tests when the profile
+has C), and a generated synthesis wrapper
 (`quartz_ecp5_profile_top`) that hardcodes the generics, because the
 GHDL-yosys flow cannot override generics.
 
@@ -95,7 +96,11 @@ GHDL-yosys flow cannot override generics.
 | Q300 | `rv32imc_zicsr` | yes | - | - | 16 IRQs | 4 | yes | 2 |
 | Q500 | `rv32imafc_zicsr` | yes | yes | yes | 16 IRQs | 4 | yes | 2 |
 
-Profiles do not set `G_DEBUG` or `G_BUS_TIMEOUT`; the ECP5 top hardwires
+Generics a profile omits take the default of the instantiating top, not
+of `quartz_cpu_top`: Q100 and Q300 omit `G_ATOMICS`, which defaults to true
+in both `sim/tb_cpu.vhd` and `quartz_ecp5_top`, so their builds include A
+despite the table (see BUGS.md). Profiles do not set `G_DEBUG` or
+`G_BUS_TIMEOUT`; the ECP5 top hardwires
 `G_DEBUG => false` and defaults `G_BUS_TIMEOUT` to 1024. `QUARTZ_PROFILE`
 (default `q500`) selects the profile for FPGA builds.
 
@@ -118,8 +123,8 @@ stall inputs:
 Two stall levels exist. `pipeline_stall` freezes the whole pipeline: data
 bus wait, MUL/DIV/FPU busy, AMO write phase, SHV vector fetch, WFI, debug
 halt and the simulation halt. `front_stall` adds the front-end causes
-(load-use and FP hazards, CSR hazard, RVC straddle, instruction-bus or
-prefetch miss) and freezes only IF, IF/ID and ID/EX; EX/MEM keeps
+(load-use and FP hazards, CSR hazard, RVC straddle after a redirect,
+instruction-bus or prefetch miss) and freezes only IF, IF/ID and ID/EX; EX/MEM keeps
 advancing. A flag (`id_ex_consumed`) squashes the duplicate that would
 otherwise re-execute from a held ID/EX register, and keeps a held CSR
 instruction from writing twice.
@@ -137,7 +142,8 @@ The front end always fetches sequentially (no prediction).
 | JAL | ID (`jal_in_id`, `if_id.pc + imm`) | 1 cycle | IF |
 | Conditional branch | EX | 2 cycles | IF, ID |
 | JALR | EX | 2 cycles | IF, ID |
-| Trap, MRET, debug resume, SHV redirect | WB / EX / debug FSM | - | IF, ID, EX (MEM/WB for traps) |
+| Trap, MRET, debug halt/resume | WB / EX / debug FSM | - | IF/ID, ID/EX, EX/MEM, MEM/WB |
+| SHV redirect | after the vector fetch | - | IF/ID |
 
 Redirect priority: debug resume, SHV target, trap, MRET, EX branch/JALR,
 JAL in ID. Not-taken branches cost nothing. Without RVC, a taken branch,
@@ -177,15 +183,17 @@ opcodes when the extension is absent, and F opcodes while `mstatus.FS` is
 Off decode as illegal. FENCE (any funct3, so also FENCE.I) is a no-op. WFI
 is decoded as its own flag. CSR addresses are not checked: accesses to
 unimplemented CSRs read zero and writes are ignored; only the debug CSRs
-`0x7B0`-`0x7B3` outside debug mode are illegal.
+`0x7B0`-`0x7B3` outside debug mode (with `G_DEBUG`) are illegal.
 
 With `G_RVC`, `rvc_expand.vhd` expands 16-bit instructions in IF. It
 covers the RV32C integer subset (quadrants 0-2: C.ADDI4SPN, C.LW, C.SW,
 C.ADDI/NOP, C.JAL, C.LI, C.LUI, C.ADDI16SP, C.SRLI/SRAI/ANDI, C.SUB/XOR/
 OR/AND, C.J, C.BEQZ/BNEZ, C.SLLI, C.LWSP, C.SWSP, C.JR, C.MV, C.JALR,
 C.ADD, C.EBREAK). Reserved encodings expand to zero, which decodes as
-illegal. The fetch unit keeps a 16-bit residual buffer: a 32-bit
-instruction that straddles a word boundary costs one extra fetch cycle.
+illegal. The fetch unit keeps a 16-bit residual buffer, so sequential
+32-bit instructions that straddle a word boundary need no extra cycle; only
+a redirect to a halfword-aligned 32-bit instruction costs one extra fetch
+cycle.
 `mepc`, `dpc` and branch targets are then halfword aligned.
 
 ## Execution units
@@ -193,9 +201,9 @@ instruction that straddles a word boundary costs one extra fetch cycle.
 | Unit | File | Implementation | Latency |
 |---|---|---|---|
 | ALU | `alu.vhd` | Add/sub, logic, compare, shifts, LUI/AUIPC, link address (PC+2 or PC+4); flags feed branch evaluation | Combinational |
-| Multiplier | `mul.vhd` | Operands registered as signed 33-bit, one `signed(33) x signed(33)` product for MUL/MULH/MULHSU/MULHU (ECP5 MULT18X18D inference) | 1 stall cycle |
-| Divider | `div.vhd` | Restoring, one quotient bit per cycle; the dividend is pre-shifted by its leading-zero count, so a normal division takes 32 - clz(\|dividend\|) iterations; divide by zero, signed overflow and zero dividend finish in the setup cycle | 2 to ~34 cycles |
-| FPU | `fpu.vhd` | IEEE 754 single precision, multi-cycle FSM: add/sub, multiply (one 25x25 product), restoring divide and square root (25 iterations), fused multiply-add, sign injection, min/max, compare, classify, int/float conversion; all five rounding modes; subnormal inputs and results flush to zero; canonical NaN `0x7FC00000` | Several to ~30 cycles |
+| Multiplier | `mul.vhd` | Operands registered as signed 33-bit, one `signed(33) x signed(33)` product for MUL/MULH/MULHSU/MULHU (DSP inference) | 1 stall cycle |
+| Divider | `div.vhd` | Restoring, one quotient bit per cycle; the dividend is pre-shifted by its leading-zero count, so a normal division takes 32 - clz(\|dividend\|) iterations; divide by zero, signed overflow and zero dividend finish in the setup cycle | 2 to 34 cycles |
+| FPU | `fpu.vhd` | IEEE 754 single precision, multi-cycle FSM: add/sub, multiply (one 25x25 product), restoring divide and square root (25 iterations), fused multiply-add, sign injection, min/max, compare, classify, int/float conversion; all five rounding modes; subnormal inputs and results flush to zero; canonical NaN `0x7FC00000` | Multi-cycle |
 
 MUL, DIV and FPU start from EX and stall the pipeline while busy. Their
 results share one mux into EX/MEM. FPU results bound for a GPR (compare,
@@ -213,7 +221,7 @@ bit. LR.W is a normal load that sets the reservation. SC.W succeeds when
 the reservation is valid for the same word: the AMO FSM issues the store
 and writes 0 to rd; otherwise rd gets 1 and nothing is stored. Any SC,
 any trap, a normal store to the reserved word or `ext_inv_valid` for that
-word clears the reservation. The nine AMOs (SWAP, ADD, XOR, AND, OR, MIN,
+word clears the reservation; the read-modify-write AMOs clear it too. The nine AMOs (SWAP, ADD, XOR, AND, OR, MIN,
 MAX, MINU, MAXU) load through the normal path; once the AMO leaves MEM the
 FSM computes the new value and issues the write while holding
 `bus_lock_hold` and stalling the pipeline. rd receives the old memory
@@ -230,7 +238,7 @@ error after that many cycles without a response. The instruction master
 is instantiated read-only and requests continuously.
 
 On the data side, MEM generates byte enables and aligns loads with sign or
-zero extension. Misaligned halfword and word accesses trap (no hardware
+zero extension. FLW/FSW currently ignore their offset (see BUGS.md). Misaligned halfword and word accesses trap (no hardware
 split). A PMP data fault or bus error becomes a load or store access
 fault, and the store is suppressed. The data-bus request is multiplexed
 with priority SHV vector fetch, then AMO FSM, then the MEM stage.
@@ -341,8 +349,8 @@ requires `mstatus.MIE`) or, with `G_CLIC`, the MIE-independent CLIC wake
 signal. It does not gate clocks.
 
 `irq_sync.vhd` is a parameterized multi-flop synchronizer for
-asynchronous interrupt inputs. The core does not instantiate it; it is for
-the SoC.
+asynchronous interrupt inputs. Neither the core nor the reference SoCs
+instantiate it.
 
 ## PMP
 
@@ -401,11 +409,13 @@ reset through a synchronizer and counter after PLL lock.
   `tests/testdata.toml` by `tools/gen_quartz_tests.py`, are assembled by
   `tools/asm2hex.py` and run both on `tb_cpu_quartz` (GHDL) and on
   `qemu-system-riscv32`; `tools/difftest/harness.py` compares the final
-  integer registers. `make check` runs the base suite with every feature
-  enabled, then the Q100 and Q300 profiles with their `-march` and
-  generics. Final state is compared only through GPRs, so FP results are
+  integer registers. `make check` (after lint, a metavalue gate and the
+  unit tests) runs the base suite with the `tb_cpu_quartz` defaults (RVC,
+  FPU, atomics, CLIC with 32 sources, 4 PMP entries, prefetch; no debug,
+  no triggers), then the Q100 and Q300 profiles with their `-march` and
+  `-g` overrides. Final state is compared only through GPRs, so FP results are
   moved to integer registers by the tests.
 - FPGA: `tools/gen_quartz_megatest.py` links the ISA suite into one
   firmware image for the ECP5-5G EVN board (`make quartz-megatest`);
-  `fpga/ecp5/` also has diagnostic programs for the CLIC, timer and bus
-  timeout.
+  `fpga/ecp5/` also has per-area test programs (`quartz_fpga_test_*.S`)
+  and diagnostics for the CLIC, timer and bus timeout.
