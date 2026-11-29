@@ -45,28 +45,28 @@ tb-dtm-quartz: analyze-quartz
 	@echo "--- Running tb_dtm ---"
 	$(GHDL) -e $(GHDL_STD) --workdir=work/quartz tb_dtm
 	$(GHDL) -r $(GHDL_STD) --workdir=work/quartz tb_dtm $(GHDL_SIM) --stop-time=50ms 2>&1 | tee $(LOGDIR)/tb_quartz_dtm.log
-	@if grep -q 'failure' $(LOGDIR)/tb_quartz_dtm.log; then echo "--- tb_dtm: FAILED ---"; exit 1; fi
+	@if grep -qE '\((assertion|report) (error|failure)\)' $(LOGDIR)/tb_quartz_dtm.log; then echo "--- tb_dtm: FAILED ---"; exit 1; fi
 	@echo "--- tb_dtm: PASSED ---"
 
 tb-dm-quartz: analyze-quartz
 	@echo "--- Running tb_dm ---"
 	$(GHDL) -e $(GHDL_STD) --workdir=work/quartz tb_dm
 	$(GHDL) -r $(GHDL_STD) --workdir=work/quartz tb_dm $(GHDL_SIM) --stop-time=50ms 2>&1 | tee $(LOGDIR)/tb_quartz_dm.log
-	@if grep -q 'failure' $(LOGDIR)/tb_quartz_dm.log; then echo "--- tb_dm: FAILED ---"; exit 1; fi
+	@if grep -qE '\((assertion|report) (error|failure)\)' $(LOGDIR)/tb_quartz_dm.log; then echo "--- tb_dm: FAILED ---"; exit 1; fi
 	@echo "--- tb_dm: PASSED ---"
 
 tb-triggers-quartz: analyze-quartz
 	@echo "--- Running tb_triggers ---"
 	$(GHDL) -e $(GHDL_STD) --workdir=work/quartz tb_triggers
 	$(GHDL) -r $(GHDL_STD) --workdir=work/quartz tb_triggers $(GHDL_SIM) --stop-time=50ms 2>&1 | tee $(LOGDIR)/tb_quartz_triggers.log
-	@if grep -q 'failure' $(LOGDIR)/tb_quartz_triggers.log; then echo "--- tb_triggers: FAILED ---"; exit 1; fi
+	@if grep -qE '\((assertion|report) (error|failure)\)' $(LOGDIR)/tb_quartz_triggers.log; then echo "--- tb_triggers: FAILED ---"; exit 1; fi
 	@echo "--- tb_triggers: PASSED ---"
 
 tb-jtag-quartz: analyze-quartz
 	@echo "--- Running tb_jtag ---"
 	$(GHDL) -e $(GHDL_STD) --workdir=work/quartz tb_jtag
 	$(GHDL) -r $(GHDL_STD) --workdir=work/quartz tb_jtag $(GHDL_SIM) --stop-time=100ms 2>&1 | tee $(LOGDIR)/tb_quartz_jtag.log
-	@if grep -q 'failure' $(LOGDIR)/tb_quartz_jtag.log; then echo "--- tb_jtag: FAILED ---"; exit 1; fi
+	@if grep -qE '\((assertion|report) (error|failure)\)' $(LOGDIR)/tb_quartz_jtag.log; then echo "--- tb_jtag: FAILED ---"; exit 1; fi
 	@echo "--- tb_jtag: PASSED ---"
 
 metavalue-quartz: analyze-quartz
@@ -111,7 +111,7 @@ unit-tests-quartz: work/quartz
 		$(GHDL) -a $(GHDL_STD) --workdir=work/quartz tests/vunit/tb_$$mod.vhd || exit 1; \
 		$(GHDL) -e $(GHDL_STD) --workdir=work/quartz tb_$$mod || exit 1; \
 		$(GHDL) -r $(GHDL_STD) --workdir=work/quartz tb_$$mod $(GHDL_SIM) --stop-time=10ms 2>&1 | tee $(LOGDIR)/tb_quartz_$$mod.log; \
-		if grep -q 'FAILED\|FAIL' $(LOGDIR)/tb_quartz_$$mod.log && ! grep -q 'ALL.*PASSED' $(LOGDIR)/tb_quartz_$$mod.log; then \
+		if grep -qE '\((assertion|report) (error|failure)\)' $(LOGDIR)/tb_quartz_$$mod.log || { grep -q 'FAILED\|FAIL' $(LOGDIR)/tb_quartz_$$mod.log && ! grep -q 'ALL.*PASSED' $(LOGDIR)/tb_quartz_$$mod.log; }; then \
 			echo "--- $$mod: FAILED ---"; \
 			exit 1; \
 		fi; \
@@ -185,7 +185,7 @@ check-quartz: work/quartz gen-tests-quartz
 		$(GHDL) -a $(GHDL_STD) --workdir=work/quartz tests/vunit/tb_$$mod.vhd || exit 1; \
 		$(GHDL) -e $(GHDL_STD) --workdir=work/quartz tb_$$mod || exit 1; \
 		$(GHDL) -r $(GHDL_STD) --workdir=work/quartz tb_$$mod $(GHDL_SIM) --stop-time=10ms 2>&1 | tee $(LOGDIR)/tb_quartz_$$mod.log; \
-		if grep -q 'FAILED\|FAIL' $(LOGDIR)/tb_quartz_$$mod.log && ! grep -q 'ALL.*PASSED' $(LOGDIR)/tb_quartz_$$mod.log; then \
+		if grep -qE '\((assertion|report) (error|failure)\)' $(LOGDIR)/tb_quartz_$$mod.log || { grep -q 'FAILED\|FAIL' $(LOGDIR)/tb_quartz_$$mod.log && ! grep -q 'ALL.*PASSED' $(LOGDIR)/tb_quartz_$$mod.log; }; then \
 			echo "--- $$mod: FAILED ---"; \
 			exit 1; \
 		fi; \
