@@ -23,7 +23,7 @@ tools/          asm2hex, difftest harness, profile tool, test/megatest generator
 fpga/ecp5/      ECP5 tops, firmware, ecp5.mk
 quartz.mk       project rules; sources.mk manifest; Makefile thin entry point
 rtl-build/ common/   pinned submodules
-*.md            README, DESIGN (architecture), ROADMAP (future work), CONTRIBUTING
+*.md            README, DESIGN (architecture), ROADMAP (future work), BUGS, CONTRIBUTING
 ```
 
 ## Build
