@@ -3,99 +3,49 @@ SPDX-FileCopyrightText: 2026 CoreTensor Inc.
 SPDX-License-Identifier: CERN-OHL-S-2.0
 -->
 
-# quartz
+# Quartz RV32 microcontroller core
 
-Quartz is a RISC-V RV32IMAFC microcontroller CPU in VHDL-2008, aimed at
-the Cortex-M class: a 5-stage in-order pipeline, machine mode only, with a
-CLIC interrupt controller, PMP, a JTAG debug module, compressed
-instructions, a single-precision FPU and atomics. It has AXI4-Lite
-instruction and data buses. Product profiles (`rtl/profiles.toml`) select
-features by generics:
+Quartz is a configurable VHDL-2008 RV32 CPU for embedded control within
+the CoreTensor RTL family. It targets machine-mode firmware with a
+single-issue, five-stage pipeline and independent instruction and data
+AXI4-Lite ports. The integrator selects the execution and interrupt
+features required by the design.
 
-| Profile | ISA (`-march`) | Notes |
-|---|---|---|
-| Q100 | `rv32im_zicsr` | Integer core |
-| Q300 | `rv32imc_zicsr` | + compressed instructions |
-| Q500 | `rv32imafc_zicsr` | + atomics, single-precision FPU (default FPGA build) |
+```mermaid
+flowchart LR
+    ROM["Instruction memory"] --> IF["Fetch and optional decompression"]
+    IF --> CORE["In-order RV32 pipeline"]
+    CORE <--> DATA["Data memory and peripherals"]
+    IRQ["Platform interrupt controller"] --> CORE
+```
 
-Architecture: [DESIGN.md](DESIGN.md). Planned work:
-[ROADMAP.md](ROADMAP.md).
+| Feature | Current RTL |
+| --- | --- |
+| Execution | RV32IM with Zicsr. Generics add compressed instructions, single-precision floating point and atomics. |
+| Memory | Separate AXI4-Lite instruction and data masters, optional instruction prefetch and up to 16 PMP entries. The core runs in machine mode. |
+| Interrupts and debug | Legacy machine interrupts or a CLIC sideband. Optional JTAG debug and triggers. CLIC and CLINT register blocks are instantiated by the platform. |
+| Product profiles | Q100 is the base configuration, Q300 adds compressed instructions, CLIC, PMP and prefetch, and Q500 adds floating point and atomics. Wrapper defaults and known limitations affect the realized feature set. |
 
-## Blocks (`rtl/`)
+See [BUGS.md](BUGS.md) for profile inheritance, FP load/store and
+interrupt behavior with the current RTL.
 
-| File | Entity / package | Purpose |
-|---|---|---|
-| `cpu_top.vhd` | `quartz_cpu_top` | CPU top: 5-stage pipeline (fetch, decode, execute, memory, writeback), buses, interrupt and debug hookup |
-| `fetch.vhd`, `prefetch.vhd` | fetch | PC register and instruction-bus interface; optional one-entry prefetch buffer |
-| `rvc_expand.vhd` | `rvc_expand` | RV32C 16-bit to 32-bit instruction expander |
-| `decode.vhd`, `immgen.vhd` | decode | Instruction decoder; immediate generator |
-| `execute.vhd`, `alu.vhd` | execute | ALU, forwarding, branch evaluation, CSR access |
-| `mul.vhd`, `div.vhd` | RV32M | 1-stall pipelined multiplier (ECP5 MULT18X18D); restoring divider with CLZ early termination |
-| `fpu.vhd`, `fp_regfile.vhd` | RV32F | IEEE 754 single-precision FPU (flush-to-zero subnormals); 32x32 FP register file |
-| `memory.vhd`, `writeback.vhd` | MEM/WB | Load alignment/sign extension, store byte enables; writeback mux |
-| `regfile.vhd` | `regfile` | 32x32 integer register file, 2R/1W, write-first bypass |
-| `hazard.vhd` | `hazard` | Load-use and FP RAW hazard detection |
-| `if_id_reg.vhd`, `id_ex_reg.vhd`, `ex_mem_reg.vhd`, `mem_wb_reg.vhd` | pipeline registers | Stage registers with reset/flush/stall priority |
-| `csr.vhd` | `csr` | Machine-mode CSRs (mstatus, mtvec, mepc, mcause, counters, PMP, CLIC, vendor IDs) |
-| `pmp.vhd` | `pmp` | Physical memory protection, dual-port (instruction + data) checker |
-| `clic.vhd` | `clic` | Core-local interrupt controller (RISC-V CLIC v0.9, M-mode subset) |
-| `clint.vhd` | `clint` | Machine timer (mtime/mtimecmp) with split counters for Fmax |
-| `irq_sync.vhd` | `irq_sync` | Synchronizer for asynchronous interrupt inputs |
-| `axil_master.vhd` | `axil_master` | Stall-based core bus to AXI4-Lite bridge |
-| `bus_decode.vhd` | `bus_decode` | AXI4-Lite 1:N address decoder with bus-timeout watchdog |
-| `dtm.vhd`, `dm.vhd`, `triggers.vhd` | debug | JTAG TAP + debug transport module, debug module (abstract commands), address-match triggers (RISC-V Debug v0.13.2) |
-| `quartz_pkg.vhd`, `quartz_isa_pkg.vhd` | packages | Core types; RV32 encodings |
-| `profiles.toml` | data | Q100/Q300/Q500 product profiles |
-
-## Simulation, tools and FPGA
-
-| Path | Purpose |
-|---|---|
-| `sim/tb_cpu.vhd` | CPU testbench (`tb_cpu_quartz`) loading a hex program; used by the difftests |
-| `sim/tb_dtm.vhd`, `tb_dm.vhd`, `tb_triggers.vhd`, `tb_jtag.vhd` | Debug-subsystem testbenches |
-| `tests/vunit/` | 27 unit testbenches |
-| `tests/isa/*.S`, `tests/testdata.toml` | ISA difftest programs; most are generated from `testdata.toml` by `tools/gen_quartz_tests.py` |
-| `tools/asm2hex.py` | Assemble a test with riscv64-unknown-elf binutils into a hex image |
-| `tools/difftest/harness.py` | Run a test on the RTL (GHDL) and on `qemu-system-riscv32`; compare architectural state |
-| `tools/quartz_profile.py` | Profile queries (march, GHDL generics, test list) and synthesis wrapper generation |
-| `tools/gen_quartz_megatest.py` | Build one FPGA firmware that runs the whole ISA suite |
-| `tools/stage_cloud_quartz.py` | Stage a flat source tree for SuperSynth cloud synthesis |
-| `fpga/ecp5/` | ECP5 tops (`quartz_ecp5_top`, pure-VHDL `quartz_ecp5_cloud_top`), PLL, linker script, diagnostic and FPGA test firmware, `ecp5.mk` targets |
-
-`sources.mk` exports `QUARTZ_PKGS`, `QUARTZ_RTL`, `QUARTZ_SIM` and
-`QUARTZ_ALL` (compile order, prefixed with `$(QUARTZ_DIR)`). Dependencies:
-`common` (`safe_numeric_pkg`, `axi4lite_pkg`, `axil_to_regbus`).
-
-## Quick start
-
-Requirements beyond GHDL: Python 3, `riscv64-unknown-elf` binutils,
-`qemu-system-riscv32`.
+## Build and verify
 
 ```sh
 git clone https://github.com/CoreTensor/quartz.git
 cd quartz
 make setup
-make fast                      # elaborate + one difftest
-make check                     # lint, metavalue gate, unit tests, difftests (all profiles)
-make difftest-quartz TEST=add  # one difftest
+make gen-tests-quartz
+make check
+make debug-tests-quartz
 ```
 
-Live dependency checkouts: `make check RTL_BUILD=../rtl-build COMMON=../common`.
+Validation uses GHDL, Python 3, RISC-V binutils and QEMU RV32.
+Generate the ISA tests separately on a fresh checkout so the next
+make invocation discovers the full suite. The ECP5 reference
+integration includes a BRAM boot image and interrupt peripherals.
 
-FPGA (ECP5-5G EVN): `make docker-build-ecp5` once, then
-`make docker-synth-quartz-ecp5 QUARTZ_PROFILE=q500` and
-`make program-quartz-ecp5`. `make quartz-megatest` builds and programs the
-full ISA megatest; `make cloud-quartz-megatest` uses SuperSynth.
-
-## Validation status
-
-- Simulation: `make check` passes 27 unit testbenches and the ISA
-  difftests against QEMU (base suite plus Q100 and Q300 profile runs;
-  362 items, all pass).
-- FPGA: ECP5-5G EVN at 24 MHz, including the 144-test ISA megatest
-  (`make quartz-megatest`).
-- Not silicon-validated.
-- Known bugs: [BUGS.md](BUGS.md).
+See [DESIGN.md](DESIGN.md) for architecture, [ROADMAP.md](ROADMAP.md) for planned work, and [CONTRIBUTING.md](CONTRIBUTING.md) for workflow.
 
 ## License
 

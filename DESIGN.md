@@ -3,23 +3,50 @@ SPDX-FileCopyrightText: 2026 CoreTensor Inc.
 SPDX-License-Identifier: CERN-OHL-S-2.0
 -->
 
-# Quartz design
+# Quartz RV32 microarchitecture
 
-Quartz is a 32-bit RISC-V CPU for microcontroller use: a single-issue,
-in-order, 5-stage pipeline that runs in machine mode only. Generics select
-the RV32I base plus M (always present), A, C and F, a CLIC sideband, PMP,
-a prefetch buffer, debug and triggers. This document describes the RTL in
-`rtl/` as it is. Planned work is in [ROADMAP.md](ROADMAP.md).
+Quartz is a single-issue RV32 machine-mode core for microcontroller
+systems. Instruction fetch and data access use independent AXI4-Lite
+masters. The pipeline decodes base and optional compressed instructions
+into the same execution path, with optional floating point, atomics,
+physical memory protection and debug. Peripherals and interrupt
+controllers live at the system boundary.
 
-| Item | Value |
-|---|---|
-| Top-level entity | `quartz_cpu_top` (`rtl/cpu_top.vhd`) |
-| Language | VHDL-2008 |
-| ISA | RV32IM + optional A, C, F; Zicsr; M-mode only |
-| Buses | AXI4-Lite: read-only instruction master, read/write data master |
-| Clocking | One clock (`clk`); the JTAG TAP runs on `jtag_tck` |
-| Reset | Synchronous, active high (`rst`) |
-| Dependencies | `common`: `axi4lite_pkg`, `safe_numeric_pkg`, `axil_to_regbus` |
+```mermaid
+flowchart TB
+    IMEM["Instruction AXI4-Lite"] --> IF["Fetch, prefetch and RVC expansion"]
+    IF --> ID["Decode, operands and hazards"]
+    ID --> EX["Integer, FP and CSR execute"]
+    EX --> MEM["Memory, permissions and atomics"]
+    MEM --> WB["Writeback and trap entry"]
+    MEM <--> DBUS["Data AXI4-Lite"]
+    WB -->|Register results| ID
+    WB -->|Trap redirect| IF
+    IRQ["Legacy IRQs or CLIC sideband"] --> WB
+    JTAG["Optional JTAG debug"] --> ID
+```
+
+## Pipeline and platform decisions
+
+Instructions enter through the read-only master. The compressed
+instruction expander constructs the normal decode word and preserves
+instruction length for link and next-PC calculation. The core handles
+integer dependencies with forwarding and stalls. Float register
+dependencies rely on interlocks. Long execution and data-bus operations
+hold the relevant stages. A redirect discards younger work.
+
+The data interface carries memory and peripheral traffic. The optional
+PMP logic checks instruction and data accesses. The AMO sequencer and
+reservation state depend on lock and invalidation sidebands when the
+core shares a fabric. The platform supplies legacy machine interrupts
+or an external CLIC that communicates over the sideband, including the
+interrupt level, ID and selective vectoring control.
+
+The three named profiles describe intended feature sets. Resolve
+omitted generics against the actual top-level instantiation before
+using a profile as a software contract. In particular, the reference
+wrappers enable atomics in Q100 and Q300 despite their base `-march`.
+Known FP, trap and debug limitations are tracked in [BUGS.md](BUGS.md).
 
 ## External interfaces
 
@@ -34,32 +61,6 @@ a prefetch buffer, debug and triggers. This document describes the RTL in
 | Bus error | `ibus_error` | Extra instruction-fetch fault input from the SoC |
 | JTAG | `jtag_tck/tms/tdi/tdo/trst_n`, `ndm_reset_o` | Used when `G_DEBUG` |
 | Simulation/status | `pc_out`, `instr_out`, `halted`, `dbg_gpr_addr/data` | Testbench observation; `halted` follows the simulation-halt CSR |
-
-## Block diagram
-
-```
-            +-----------------------------------------------------------+
-            |                     quartz_cpu_top                        |
-            |                                                           |
- AXI-Lite   |  fetch --> [prefetch] --> axil_master (ibus, read-only)   |
- ibus <-----|    | rvc_expand                                           |
-            |    v                                                      |
-            |  IF/ID --> decode, immgen, hazard, regfile, fp_regfile    |
-            |    v                                                      |
-            |  ID/EX --> execute (alu, forwarding, branch, CSR RMW)     |
-            |    |        mul, div, fpu                                 |
-            |    v                                                      |
-            |  EX/MEM -> memory (align, byte enables, misalign/fault)   |
- AXI-Lite   |    |        pmp (I and D ports), AMO FSM, SHV fetch       |
- dbus <-----|    |        dbus mux --> axil_master (dbus)               |
-            |    v                                                      |
-            |  MEM/WB -> writeback (GPR / FPR), trap detection          |
-            |                                                           |
-            |  csr (M-mode CSRs, PMP decode, CLIC CSRs, debug CSRs)     |
-            |  [dtm --> dm]  [triggers]                                 |
-            +-----------------------------------------------------------+
-  outside the core: clic, clint, bus_decode, irq_sync, memories
-```
 
 ## Generics
 
@@ -419,3 +420,10 @@ reset through a synchronizer and counter after PLL lock.
   firmware image for the ECP5-5G EVN board (`make quartz-megatest`);
   `fpga/ecp5/` also has per-area test programs (`quartz_fpga_test_*.S`)
   and diagnostics for the CLIC, timer and bus timeout.
+
+
+On a fresh checkout, run `make gen-tests-quartz` as a separate
+invocation before `make check` to include generated tests in the
+initial Makefile file list. Run `make debug-tests-quartz` for the debug
+benches, as done in CI. See [CPU top](rtl/cpu_top.vhd),
+[profiles](rtl/profiles.toml) and [source order](sources.mk).
